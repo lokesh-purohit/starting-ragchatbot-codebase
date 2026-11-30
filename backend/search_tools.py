@@ -1,3 +1,4 @@
+import json
 from typing import Dict, Any, Optional, Protocol
 from abc import ABC, abstractmethod
 from vector_store import VectorStore, SearchResults
@@ -123,6 +124,75 @@ class CourseSearchTool(Tool):
         if lesson_num is not None:
             link = self.store.get_lesson_link(course_title, lesson_num)
         return link or self.store.get_course_link(course_title)
+
+
+class CourseOutlineTool(Tool):
+    """Tool for retrieving a course's outline (title, link, lesson list) from the course catalog"""
+
+    def __init__(self, vector_store: VectorStore):
+        self.store = vector_store
+        self.last_sources = []  # Track sources from last lookup
+
+    def get_tool_definition(self) -> Dict[str, Any]:
+        """Return Anthropic tool definition for this tool"""
+        return {
+            "name": "get_course_outline",
+            "description": (
+                "Get the complete outline of a course: its title, course link, and every "
+                "lesson's number and title. Use for questions about a course's outline, "
+                "structure, syllabus, or list of lessons."
+            ),
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "course_name": {
+                        "type": "string",
+                        "description": "Course title (partial matches work, e.g. 'MCP', 'Introduction')"
+                    }
+                },
+                "required": ["course_name"]
+            }
+        }
+
+    def execute(self, course_name: str) -> str:
+        """
+        Look up a course's outline in the course catalog.
+
+        Args:
+            course_name: Course title (fuzzy/partial match allowed)
+
+        Returns:
+            Formatted outline or error message
+        """
+        course_title = self.store._resolve_course_name(course_name)
+        if not course_title:
+            return f"No course found matching '{course_name}'"
+
+        try:
+            results = self.store.course_catalog.get(ids=[course_title])
+            if not results or not results.get('metadatas'):
+                return f"No outline found for course '{course_title}'"
+            metadata = results['metadatas'][0]
+            course_link = metadata.get('course_link')
+            lessons = json.loads(metadata.get('lessons_json') or "[]")
+        except Exception as e:
+            return f"Error retrieving course outline: {str(e)}"
+
+        lessons.sort(key=lambda l: l.get('lesson_number') if l.get('lesson_number') is not None else -1)
+
+        lines = [
+            f"Course Title: {course_title}",
+            f"Course Link: {course_link or 'N/A'}",
+            f"Lessons ({len(lessons)}):",
+        ]
+        for lesson in lessons:
+            lines.append(f"- Lesson {lesson.get('lesson_number')}: {lesson.get('lesson_title')}")
+
+        # Expose the course as a clickable source in the UI
+        self.last_sources = [{"text": course_title, "link": course_link}]
+
+        return "\n".join(lines)
+
 
 class ToolManager:
     """Manages available tools for the AI"""
