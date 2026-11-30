@@ -125,7 +125,7 @@ function addMessage(content, type, sources = null, isWelcome = false) {
         html += `
             <details class="sources-collapsible">
                 <summary class="sources-header">Sources</summary>
-                <div class="sources-content">${sources.join(', ')}</div>
+                <div class="sources-content">${sources.map(renderSource).join(', ')}</div>
             </details>
         `;
     }
@@ -135,6 +135,16 @@ function addMessage(content, type, sources = null, isWelcome = false) {
     chatMessages.scrollTop = chatMessages.scrollHeight;
     
     return messageId;
+}
+
+// Render a source as a link that opens the lesson in a new tab (URL hidden behind the label)
+function renderSource(source) {
+    if (typeof source === 'string') return escapeHtml(source);
+    const text = escapeHtml(source.text || '');
+    const link = source.link || '';
+    if (!/^https?:\/\//i.test(link)) return text;
+    const href = escapeHtml(link).replace(/"/g, '&quot;');
+    return `<a class="source-link" href="${href}" target="_blank" rel="noopener noreferrer">${text}</a>`;
 }
 
 // Helper function to escape HTML for user messages

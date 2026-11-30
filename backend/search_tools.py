@@ -88,30 +88,41 @@ class CourseSearchTool(Tool):
     def _format_results(self, results: SearchResults) -> str:
         """Format search results with course and lesson context"""
         formatted = []
-        sources = []  # Track sources for the UI
-        
+        sources = []  # Track sources for the UI: [{"text": ..., "link": ...}]
+        seen = set()  # (course_title, lesson_num) pairs already added to sources
+
         for doc, meta in zip(results.documents, results.metadata):
             course_title = meta.get('course_title', 'unknown')
             lesson_num = meta.get('lesson_number')
-            
-            # Build context header
+
+            # Build context header (sent to the model; contains no URLs)
             header = f"[{course_title}"
             if lesson_num is not None:
                 header += f" - Lesson {lesson_num}"
             header += "]"
-            
-            # Track source for the UI
-            source = course_title
-            if lesson_num is not None:
-                source += f" - Lesson {lesson_num}"
-            sources.append(source)
-            
+
+            # Track one source per lesson for the UI, with its link
+            key = (course_title, lesson_num)
+            if key not in seen:
+                seen.add(key)
+                text = course_title
+                if lesson_num is not None:
+                    text += f" - Lesson {lesson_num}"
+                sources.append({"text": text, "link": self._get_source_link(course_title, lesson_num)})
+
             formatted.append(f"{header}\n{doc}")
         
         # Store sources for retrieval
         self.last_sources = sources
         
         return "\n\n".join(formatted)
+
+    def _get_source_link(self, course_title: str, lesson_num: Optional[int]) -> Optional[str]:
+        """Return the lesson video link, falling back to the course link"""
+        link = None
+        if lesson_num is not None:
+            link = self.store.get_lesson_link(course_title, lesson_num)
+        return link or self.store.get_course_link(course_title)
 
 class ToolManager:
     """Manages available tools for the AI"""
