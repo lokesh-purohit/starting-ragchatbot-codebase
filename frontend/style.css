@@ -491,11 +491,13 @@ header h1 {
     color: var(--primary-color);
 }
 
+/* Buttons don't inherit typography by default; match the <summary> headers */
 .new-chat-button {
     display: block;
     width: 100%;
     text-align: left;
     font-family: inherit;
+    line-height: inherit;
 }
 
 .stats-header::-webkit-details-marker,
@@ -503,13 +505,24 @@ header h1 {
     display: none;
 }
 
+/* Shared leading marker: fixed width so all sidebar labels line up */
 .stats-header::before,
-.suggested-header::before {
+.suggested-header::before,
+.new-chat-button::before {
     content: '▶';
     display: inline-block;
+    width: 0.75rem;
+    text-align: center;
     margin-right: 0.5rem;
     transition: transform 0.2s ease;
     font-size: 0.75rem;
+}
+
+/* A '+' glyph reads lighter than the solid '▶'; size it up to match visually */
+.new-chat-button::before {
+    content: '+';
+    font-size: 0.9375rem;
+    line-height: 1;
 }
 
 details[open] .stats-header::before,
