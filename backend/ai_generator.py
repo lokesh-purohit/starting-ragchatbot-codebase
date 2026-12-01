@@ -36,12 +36,21 @@ Provide only the direct answer to what was asked.
         self.client = anthropic.Anthropic(api_key=api_key)
         self.model = model
         
-        # Pre-build base API parameters
+        # Pre-build base API parameters.
+        # - No `temperature`: current models reject non-default sampling params (400).
+        # - Thinking is on by default; low effort keeps answers fast and cheap, and the
+        #   larger max_tokens leaves room for the answer after any thinking.
+        # - `output_config` goes through extra_body because the pinned SDK predates it.
         self.base_params = {
             "model": self.model,
-            "temperature": 0,
-            "max_tokens": 800
+            "max_tokens": 2048,
+            "extra_body": {"output_config": {"effort": "low"}},
         }
+
+    @staticmethod
+    def _extract_text(response) -> str:
+        """Join the text blocks of a response, skipping thinking/tool_use blocks."""
+        return "".join(block.text for block in response.content if block.type == "text")
     
     def generate_response(self, query: str,
                          conversation_history: Optional[str] = None,
@@ -87,7 +96,7 @@ Provide only the direct answer to what was asked.
             return self._handle_tool_execution(response, api_params, tool_manager)
         
         # Return direct response
-        return response.content[0].text
+        return self._extract_text(response)
     
     def _handle_tool_execution(self, initial_response, base_params: Dict[str, Any], tool_manager):
         """
@@ -126,13 +135,16 @@ Provide only the direct answer to what was asked.
         if tool_results:
             messages.append({"role": "user", "content": tool_results})
         
-        # Prepare final API call without tools
+        # Final call: the history contains tool_use/tool_result blocks, so the tools
+        # must still be declared; tool_choice "none" enforces one tool call per query.
         final_params = {
             **self.base_params,
             "messages": messages,
-            "system": base_params["system"]
+            "system": base_params["system"],
+            "tools": base_params["tools"],
+            "tool_choice": {"type": "none"},
         }
-        
+
         # Get final response
         final_response = self.client.messages.create(**final_params)
-        return final_response.content[0].text
+        return self._extract_text(final_response)

@@ -10,7 +10,8 @@ class Config:
     """Configuration settings for the RAG system"""
     # Anthropic API settings
     ANTHROPIC_API_KEY: str = os.getenv("ANTHROPIC_API_KEY", "")
-    ANTHROPIC_MODEL: str = "claude-sonnet-4-20250514"
+    # Cheapest current Claude model. (claude-sonnet-4-20250514 was retired 2026-06-15.)
+    ANTHROPIC_MODEL: str = "claude-haiku-5-5"
     
     # Embedding model settings
     EMBEDDING_MODEL: str = "all-MiniLM-L6-v2"

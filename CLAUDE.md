@@ -25,7 +25,14 @@ cd backend && uv run uvicorn app:app --reload --port 8000
 - To force re-ingestion of edited docs, stop the server and delete `backend/chroma_db/` (gitignored); it's rebuilt from `docs/` on next startup.
 - Root `main.py` is a `uv init` placeholder, not the app entry point — the app is `backend/app.py:app`.
 
-There is no test suite, linter, or formatter configured in this repo (no entries in `pyproject.toml` beyond runtime dependencies). Don't assume `pytest`/`ruff`/etc. exist unless they're added.
+Tests live in `backend/tests/` (pytest, configured in `pyproject.toml`; run from the repo root):
+
+```bash
+uv run pytest                 # offline: the Anthropic client is mocked, no API key or cost
+uv run pytest -m live         # opt-in real-API smoke test (needs ANTHROPIC_API_KEY; billed)
+```
+
+No linter or formatter is configured.
 
 ## Architecture
 
@@ -77,8 +84,8 @@ Lesson text is split into sentences and greedily packed into chunks (`CHUNK_SIZE
 
 ### Key config (`backend/config.py`)
 
-Single `Config` dataclass, instantiated once as `config` and threaded through `RAGSystem.__init__` into every component (`DocumentProcessor`, `VectorStore`, `AIGenerator`, `SessionManager`). Notable defaults: `CHUNK_SIZE=800`, `CHUNK_OVERLAP=100`, `MAX_RESULTS=5`, `MAX_HISTORY=2`, embedding model `all-MiniLM-L6-v2`, Claude model `claude-sonnet-4-20250514`, ChromaDB persisted at `./backend/chroma_db`.
+Single `Config` dataclass, instantiated once as `config` and threaded through `RAGSystem.__init__` into every component (`DocumentProcessor`, `VectorStore`, `AIGenerator`, `SessionManager`). Notable defaults: `CHUNK_SIZE=800`, `CHUNK_OVERLAP=100`, `MAX_RESULTS=5`, `MAX_HISTORY=2`, embedding model `all-MiniLM-L6-v2`, Claude model `claude-haiku-5-5` (cheapest current model; current models reject `temperature`, and responses can start with a `thinking` block, so read text via `AIGenerator._extract_text`), ChromaDB persisted at `./backend/chroma_db`.
 
 ### Tool abstraction (`backend/search_tools.py`)
 
-`Tool` is an ABC (`get_tool_definition()` + `execute()`); `ToolManager` registers tools by the name in their Anthropic tool definition and dispatches `execute_tool(name, **kwargs)` by name. `CourseSearchTool` is currently the only implementation. New tools should follow this same interface and be registered in `RAGSystem.__init__` alongside `self.search_tool`.
+`Tool` is an ABC (`get_tool_definition()` + `execute()`); `ToolManager` registers tools by the name in their Anthropic tool definition and dispatches `execute_tool(name, **kwargs)` by name. Implementations: `CourseSearchTool` and `CourseOutlineTool`. New tools should follow this same interface and be registered in `RAGSystem.__init__` alongside `self.search_tool`.
