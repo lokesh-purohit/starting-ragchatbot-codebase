@@ -1,5 +1,5 @@
 import json
-from typing import Dict, Any, Optional, Protocol
+from typing import Dict, Any, List, Optional, Protocol
 from abc import ABC, abstractmethod
 from vector_store import VectorStore, SearchResults
 
@@ -16,6 +16,12 @@ class Tool(ABC):
     def execute(self, **kwargs) -> str:
         """Execute the tool with given parameters"""
         pass
+
+    def _add_sources(self, sources: List[Dict[str, Any]]):
+        """Append sources to last_sources, skipping ones already recorded this query"""
+        for source in sources:
+            if source not in self.last_sources:
+                self.last_sources.append(source)
 
 
 class CourseSearchTool(Tool):
@@ -113,8 +119,9 @@ class CourseSearchTool(Tool):
 
             formatted.append(f"{header}\n{doc}")
         
-        # Store sources for retrieval
-        self.last_sources = sources
+        # Accumulate sources across calls in one query (a query may search twice);
+        # ToolManager.reset_sources() clears them between queries.
+        self._add_sources(sources)
         
         return "\n\n".join(formatted)
 
@@ -188,8 +195,8 @@ class CourseOutlineTool(Tool):
         for lesson in lessons:
             lines.append(f"- Lesson {lesson.get('lesson_number')}: {lesson.get('lesson_title')}")
 
-        # Expose the course as a clickable source in the UI
-        self.last_sources = [{"text": course_title, "link": course_link}]
+        # Expose the course as a clickable source in the UI (accumulated per query)
+        self._add_sources([{"text": course_title, "link": course_link}])
 
         return "\n".join(lines)
 
@@ -221,12 +228,13 @@ class ToolManager:
         return self.tools[tool_name].execute(**kwargs)
     
     def get_last_sources(self) -> list:
-        """Get sources from the last search operation"""
-        # Check all tools for last_sources attribute
+        """Get the sources recorded by every tool since the last reset, de-duplicated"""
+        sources = []
         for tool in self.tools.values():
-            if hasattr(tool, 'last_sources') and tool.last_sources:
-                return tool.last_sources
-        return []
+            for source in getattr(tool, 'last_sources', []):
+                if source not in sources:
+                    sources.append(source)
+        return sources
 
     def reset_sources(self):
         """Reset sources from all tools that track sources"""

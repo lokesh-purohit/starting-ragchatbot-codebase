@@ -1,6 +1,8 @@
-"""Tests for CourseSearchTool.execute()."""
+"""Tests for CourseSearchTool.execute() and ToolManager source tracking."""
+from unittest.mock import MagicMock
+
 from config import config
-from search_tools import CourseSearchTool
+from search_tools import CourseOutlineTool, CourseSearchTool, ToolManager
 from vector_store import SearchResults
 
 from tests.conftest import COURSE_LINK, COURSE_TITLE, search_results
@@ -62,6 +64,37 @@ class TestExecuteWithMockStore:
         tool.execute(query="q")
 
         assert tool.last_sources == []
+
+    def test_sources_accumulate_across_two_calls(self, mock_store):
+        """A query may search twice (two tool rounds); both searches' sources are kept."""
+        tool = CourseSearchTool(mock_store)
+        mock_store.search.return_value = search_results([("a", 1)])
+        tool.execute(query="first")
+        mock_store.search.return_value = search_results([("b", 1), ("c", 2)])
+        tool.execute(query="second")
+
+        assert [s["text"] for s in tool.last_sources] == [
+            f"{COURSE_TITLE} - Lesson 1", f"{COURSE_TITLE} - Lesson 2"]
+
+    def test_tool_manager_merges_sources_across_tools_and_resets(self, mock_store):
+        mock_store.search.return_value = search_results([("a", 1)])
+        mock_store._resolve_course_name.return_value = COURSE_TITLE
+        mock_store.course_catalog = MagicMock()
+        mock_store.course_catalog.get.return_value = {
+            "metadatas": [{"course_link": COURSE_LINK, "lessons_json": "[]"}]}
+        tm = ToolManager()
+        tm.register_tool(CourseSearchTool(mock_store))
+        tm.register_tool(CourseOutlineTool(mock_store))
+
+        tm.execute_tool("get_course_outline", course_name="MCP")
+        tm.execute_tool("search_course_content", query="q")
+
+        assert tm.get_last_sources() == [
+            {"text": f"{COURSE_TITLE} - Lesson 1", "link": f"{COURSE_LINK}/lesson1"},
+            {"text": COURSE_TITLE, "link": COURSE_LINK},
+        ]
+        tm.reset_sources()
+        assert tm.get_last_sources() == []
 
 
 # --------------------------------------------------------------------------- #
