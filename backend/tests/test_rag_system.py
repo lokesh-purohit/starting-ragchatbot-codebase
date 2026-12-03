@@ -1,8 +1,4 @@
 """Tests for how RAGSystem (and the /api/query endpoint) handle content questions."""
-import importlib
-import os
-import sys
-from pathlib import Path
 from unittest.mock import MagicMock
 
 import anthropic
@@ -14,8 +10,6 @@ import rag_system as rag_module
 from config import config
 
 from tests.conftest import COURSE_LINK, COURSE_TITLE, make_response, text_block, tool_use_block
-
-BACKEND_DIR = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture
@@ -81,16 +75,10 @@ def _not_found_error():
 
 
 @pytest.fixture
-def api(monkeypatch):
-    """Import app.py with a mocked RAGSystem (no ChromaDB, no network)."""
-    monkeypatch.chdir(BACKEND_DIR)  # app.py uses ../frontend and ../docs relative paths
-    mock_rag = MagicMock()
-    mock_rag.session_manager.create_session.return_value = "session_1"
-    monkeypatch.setattr(rag_module, "RAGSystem", MagicMock(return_value=mock_rag))
-    sys.modules.pop("app", None)
-    app_module = importlib.import_module("app")
-    yield TestClient(app_module.app), mock_rag
-    sys.modules.pop("app", None)
+def api(real_app):
+    """The real app.py (RAGSystem mocked) behind a TestClient."""
+    app, mock_rag = real_app
+    return TestClient(app), mock_rag
 
 
 class TestQueryEndpoint:
