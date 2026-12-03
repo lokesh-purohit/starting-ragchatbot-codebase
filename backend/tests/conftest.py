@@ -115,3 +115,122 @@ def mock_anthropic(monkeypatch):
     client = MagicMock()
     monkeypatch.setattr(ai_generator.anthropic, "Anthropic", MagicMock(return_value=client))
     return client
+
+
+# --------------------------------------------------------------------------- #
+# API test app
+# --------------------------------------------------------------------------- #
+# backend/app.py builds a RAGSystem (ChromaDB + embedding model) at import time,
+# ingests ../docs on startup, and mounts ../frontend as static files -- none of
+# which belong in a fast offline test run. ``build_test_app`` mirrors app.py's
+# /api routes and response models against an injected RAGSystem, and replaces
+# the static mount with a tiny "/" handler. test_api_endpoints.py has a guard
+# test that fails if these routes drift from the real app's.
+INDEX_HTML = "<!doctype html><html><head><title>Course Materials Assistant</title></head><body></body></html>"
+
+
+def build_test_app(rag_system):
+    from typing import List, Optional
+
+    from fastapi import FastAPI, HTTPException
+    from fastapi.middleware.cors import CORSMiddleware
+    from fastapi.responses import HTMLResponse
+    from pydantic import BaseModel
+
+    class QueryRequest(BaseModel):
+        query: str
+        session_id: Optional[str] = None
+
+    class Source(BaseModel):
+        text: str
+        link: Optional[str] = None
+
+    class QueryResponse(BaseModel):
+        answer: str
+        sources: List[Source]
+        session_id: str
+
+    class CourseStats(BaseModel):
+        total_courses: int
+        course_titles: List[str]
+
+    app = FastAPI(title="Course Materials RAG System (test)")
+    app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True,
+                       allow_methods=["*"], allow_headers=["*"], expose_headers=["*"])
+
+    @app.post("/api/query", response_model=QueryResponse)
+    async def query_documents(request: QueryRequest):
+        try:
+            session_id = request.session_id or rag_system.session_manager.create_session()
+            answer, sources = rag_system.query(request.query, session_id)
+            return QueryResponse(answer=answer, sources=sources, session_id=session_id)
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=str(e))
+
+    @app.get("/api/courses", response_model=CourseStats)
+    async def get_course_stats():
+        try:
+            analytics = rag_system.get_course_analytics()
+            return CourseStats(total_courses=analytics["total_courses"],
+                               course_titles=analytics["course_titles"])
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=str(e))
+
+    @app.delete("/api/session/{session_id}")
+    async def delete_session(session_id: str):
+        rag_system.session_manager.delete_session(session_id)
+        return {"status": "ok"}
+
+    @app.get("/", response_class=HTMLResponse)
+    async def index():
+        return INDEX_HTML
+
+    return app
+
+
+@pytest.fixture
+def mock_rag_system():
+    """A RAGSystem stand-in with a real SessionManager and canned answers.
+
+    Override per test, e.g. ``mock_rag_system.query.side_effect = RuntimeError("boom")``.
+    """
+    from session_manager import SessionManager
+
+    rag = MagicMock()
+    rag.session_manager = SessionManager(max_history=config.MAX_HISTORY)
+    rag.query.return_value = (
+        "MCP lets AI apps connect to tools.",
+        [{"text": f"{COURSE_TITLE} - Lesson 1", "link": f"{COURSE_LINK}/lesson1"}],
+    )
+    rag.get_course_analytics.return_value = {"total_courses": 1, "course_titles": [COURSE_TITLE]}
+    return rag
+
+
+@pytest.fixture
+def client(mock_rag_system):
+    from fastapi.testclient import TestClient
+
+    with TestClient(build_test_app(mock_rag_system)) as c:
+        yield c
+
+
+@pytest.fixture
+def real_app(monkeypatch):
+    """Import the real backend/app.py with RAGSystem mocked (no ChromaDB, no network).
+
+    Needs ../frontend to exist relative to backend/ (it does in a repo checkout).
+    Yields ``(app, mock_rag)``.
+    """
+    import importlib
+    import sys
+    from pathlib import Path
+
+    import rag_system as rag_module
+
+    monkeypatch.chdir(Path(__file__).resolve().parents[1])  # app.py uses ../frontend, ../docs
+    mock_rag = MagicMock()
+    mock_rag.session_manager.create_session.return_value = "session_1"
+    monkeypatch.setattr(rag_module, "RAGSystem", MagicMock(return_value=mock_rag))
+    sys.modules.pop("app", None)
+    yield importlib.import_module("app").app, mock_rag
+    sys.modules.pop("app", None)

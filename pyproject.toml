@@ -20,7 +20,16 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
+minversion = "8.0"
 testpaths = ["backend/tests"]
 pythonpath = ["backend"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
 markers = ["live: calls the real Anthropic API (needs ANTHROPIC_API_KEY; billed)"]
-addopts = "-m 'not live'"
+# -m: skip billed live tests by default; -ra: summarize skips/xfails/failures;
+# --strict-markers/--strict-config: typos in markers or config are errors.
+addopts = "-m 'not live' -ra --strict-markers --strict-config"
+filterwarnings = [
+    "ignore:resource_tracker. There appear to be.*:UserWarning",
+]

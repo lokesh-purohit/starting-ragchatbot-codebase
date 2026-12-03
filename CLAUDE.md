@@ -32,6 +32,8 @@ uv run pytest                 # offline: the Anthropic client is mocked, no API 
 uv run pytest -m live         # opt-in real-API smoke test (needs ANTHROPIC_API_KEY; billed)
 ```
 
+API endpoint tests (`backend/tests/test_api_endpoints.py`) run against `build_test_app()` in `conftest.py`, which mirrors `app.py`'s `/api/*` routes and Pydantic models around an injected mock `RAGSystem`, and has no static mount or ChromaDB. If you change an endpoint or response model in `app.py`, update `build_test_app` as well. The `test_test_app_api_matches_real_app` guard fails when the two drift apart.
+
 No linter or formatter is configured.
 
 ## Architecture
