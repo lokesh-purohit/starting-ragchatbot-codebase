@@ -6,7 +6,7 @@ let currentSessionId = null;
 let currentAbortController = null;
 
 // DOM elements
-let chatMessages, chatInput, sendButton, newChatButton, totalCourses, courseTitles;
+let chatMessages, chatInput, sendButton, newChatButton, totalCourses, courseTitles, themeToggle;
 
 // Initialize
 document.addEventListener('DOMContentLoaded', () => {
@@ -17,17 +17,48 @@ document.addEventListener('DOMContentLoaded', () => {
     newChatButton = document.getElementById('newChatButton');
     totalCourses = document.getElementById('totalCourses');
     courseTitles = document.getElementById('courseTitles');
-    
+    themeToggle = document.getElementById('themeToggle');
+
+    updateThemeToggleLabel();
     setupEventListeners();
     createNewSession();
     loadCourseStats();
 });
+
+// Theme
+function getCurrentTheme() {
+    return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+}
+
+function updateThemeToggleLabel() {
+    const next = getCurrentTheme() === 'light' ? 'dark' : 'light';
+    const label = `Switch to ${next} theme`;
+    themeToggle.setAttribute('aria-label', label);
+    themeToggle.setAttribute('title', label);
+}
+
+let themeTransitionTimer = null;
+
+function toggleTheme() {
+    const root = document.documentElement;
+    const next = getCurrentTheme() === 'light' ? 'dark' : 'light';
+
+    // Enable color cross-fade only for the duration of the switch
+    root.classList.add('theme-transition');
+    clearTimeout(themeTransitionTimer);
+    themeTransitionTimer = setTimeout(() => root.classList.remove('theme-transition'), 350);
+
+    root.setAttribute('data-theme', next);
+    try { localStorage.setItem('theme', next); } catch (e) { /* storage unavailable */ }
+    updateThemeToggleLabel();
+}
 
 // Event Listeners
 function setupEventListeners() {
     // Chat functionality
     sendButton.addEventListener('click', sendMessage);
     newChatButton.addEventListener('click', startNewChat);
+    themeToggle.addEventListener('click', toggleTheme);
     chatInput.addEventListener('keypress', (e) => {
         if (e.key === 'Enter') sendMessage();
     });
