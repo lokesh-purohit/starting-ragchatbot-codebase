@@ -46,7 +46,10 @@ This is a Retrieval-Augmented Generation chatbot: FastAPI backend + vanilla JS f
 2. Calls `AIGenerator.generate_response()` (`backend/ai_generator.py`), which sends the query to Claude **with both tool definitions attached** (`search_course_content` for lesson content, `get_course_outline` for a course's title/link/lesson list from the `course_catalog` metadata) and `tool_choice: auto`. The system prompt routes outline questions to the outline tool, content questions to search, and allows **up to 2 sequential tool calls per query** (e.g. outline of course X → search for lesson 4's topic).
 3. `generate_response` runs a bounded loop of up to `AIGenerator.MAX_TOOL_ROUNDS` (2) rounds. While Claude responds with `stop_reason == "tool_use"`, `_run_tool_round()` dispatches each tool_use block to `ToolManager.execute_tool()` (`backend/search_tools.py`), appends the assistant turn (unmodified, so thinking blocks survive) plus the tool results to `messages`, and calls Claude again with `tool_choice: auto` so it can reason over the results and optionally call another tool. The loop ends when Claude answers without a tool, when a tool **raises** (the exception becomes an `is_error` tool_result), or after 2 rounds; the last two cases make one final call with `tool_choice: none` (tools still declared) to force a text answer. So a query costs 1–3 API calls. Error *strings* returned by tools ("No course found…") are normal results, not failures.
 4. Each tool accumulates its sources in `self.last_sources` (de-duplicated across the rounds of one query); `RAGSystem` retrieves the merged list across all tools and resets it via `ToolManager.get_last_sources()`/`reset_sources()` after each query. This is mutable shared state on long-lived singletons (`RAGSystem`, `ToolManager` are constructed once at app startup) — be careful about concurrent-request assumptions here.
+   Sources are dicts `{"text": ..., "link": <url|None>}`. `CourseSearchTool` emits one per (course, lesson) with the lesson video URL via `VectorStore.get_lesson_link()`, falling back to `get_course_link()`; `CourseOutlineTool` emits the course title + course link. They must match the `Source` Pydantic model in `app.py` (the `List[str]` type hint on `RAGSystem.query` is stale). URLs go only to the UI — the context text sent to Claude contains no links.
 5. Response + sources + session_id are returned to the frontend as JSON.
+
+Session IDs are sequential in-process counters (`session_1`, `session_2`, …). The frontend's "+ New Chat" button calls `DELETE /api/session/{session_id}` (idempotent) and then clears the client-side `currentSessionId`, so the next query creates a fresh session.
 
 Conversation history is injected as plain text into the **system prompt** ("Previous conversation: ..."), not as prior `messages` turns. The user query is wrapped as `"Answer this question about course materials: {query}"` before being sent, but the raw query is what gets stored in history.
 
@@ -89,3 +92,8 @@ Single `Config` dataclass, instantiated once as `config` and threaded through `R
 ### Tool abstraction (`backend/search_tools.py`)
 
 `Tool` is an ABC (`get_tool_definition()` + `execute()`); `ToolManager` registers tools by the name in their Anthropic tool definition and dispatches `execute_tool(name, **kwargs)` by name. Implementations: `CourseSearchTool` and `CourseOutlineTool`. New tools should follow this same interface and be registered in `RAGSystem.__init__` alongside `self.search_tool`.
+
+## Repo workflow notes
+
+- `.claude/worktrees/` holds git worktree checkouts of other branches (gitignored). They contain full copies of the source tree — exclude them from searches and don't edit them when working on the main checkout.
+- The project slash command `/implement-feature` (`.claude/commands/implement-feature.md`) is for **frontend-only** features, and requires recording the changes made in `frontend-changes.md` at the repo root.
