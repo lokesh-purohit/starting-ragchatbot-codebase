@@ -1,11 +1,11 @@
 """Tests for CourseSearchTool.execute() and ToolManager source tracking."""
+
 from unittest.mock import MagicMock
 
 from config import config
 from search_tools import CourseOutlineTool, CourseSearchTool, ToolManager
-from vector_store import SearchResults
-
 from tests.conftest import COURSE_LINK, COURSE_TITLE, search_results
+from vector_store import SearchResults
 
 
 # --------------------------------------------------------------------------- #
@@ -23,9 +23,13 @@ class TestExecuteWithMockStore:
 
     def test_forwards_filters_to_store(self, mock_store):
         mock_store.search.return_value = search_results([("Doc", 2)])
-        CourseSearchTool(mock_store).execute(query="q", course_name="MCP", lesson_number=2)
+        CourseSearchTool(mock_store).execute(
+            query="q", course_name="MCP", lesson_number=2
+        )
 
-        mock_store.search.assert_called_once_with(query="q", course_name="MCP", lesson_number=2)
+        mock_store.search.assert_called_once_with(
+            query="q", course_name="MCP", lesson_number=2
+        )
 
     def test_tracks_deduplicated_sources_with_links(self, mock_store):
         mock_store.search.return_value = search_results([("a", 1), ("b", 1), ("c", 2)])
@@ -47,14 +51,18 @@ class TestExecuteWithMockStore:
         assert tool.last_sources[0]["link"] == COURSE_LINK
 
     def test_returns_store_error_verbatim(self, mock_store):
-        mock_store.search.return_value = SearchResults.empty("No course found matching 'Nope'")
+        mock_store.search.return_value = SearchResults.empty(
+            "No course found matching 'Nope'"
+        )
         out = CourseSearchTool(mock_store).execute(query="q", course_name="Nope")
 
         assert out == "No course found matching 'Nope'"
 
     def test_empty_results_message_includes_filters(self, mock_store):
         mock_store.search.return_value = search_results([])
-        out = CourseSearchTool(mock_store).execute(query="q", course_name="MCP", lesson_number=2)
+        out = CourseSearchTool(mock_store).execute(
+            query="q", course_name="MCP", lesson_number=2
+        )
 
         assert out == "No relevant content found in course 'MCP' in lesson 2."
 
@@ -74,14 +82,17 @@ class TestExecuteWithMockStore:
         tool.execute(query="second")
 
         assert [s["text"] for s in tool.last_sources] == [
-            f"{COURSE_TITLE} - Lesson 1", f"{COURSE_TITLE} - Lesson 2"]
+            f"{COURSE_TITLE} - Lesson 1",
+            f"{COURSE_TITLE} - Lesson 2",
+        ]
 
     def test_tool_manager_merges_sources_across_tools_and_resets(self, mock_store):
         mock_store.search.return_value = search_results([("a", 1)])
         mock_store._resolve_course_name.return_value = COURSE_TITLE
         mock_store.course_catalog = MagicMock()
         mock_store.course_catalog.get.return_value = {
-            "metadatas": [{"course_link": COURSE_LINK, "lessons_json": "[]"}]}
+            "metadatas": [{"course_link": COURSE_LINK, "lessons_json": "[]"}]
+        }
         tm = ToolManager()
         tm.register_tool(CourseSearchTool(mock_store))
         tm.register_tool(CourseOutlineTool(mock_store))
@@ -102,10 +113,14 @@ class TestExecuteWithMockStore:
 # --------------------------------------------------------------------------- #
 class TestExecuteWithRealStore:
     def test_max_results_is_positive(self):
-        assert config.MAX_RESULTS > 0, "MAX_RESULTS=0 makes every content search return nothing"
+        assert (
+            config.MAX_RESULTS > 0
+        ), "MAX_RESULTS=0 makes every content search return nothing"
 
     def test_content_query_returns_matching_chunk(self, real_store):
-        out = CourseSearchTool(real_store).execute(query="how do AI apps connect to tools")
+        out = CourseSearchTool(real_store).execute(
+            query="how do AI apps connect to tools"
+        )
 
         assert "MCP standardizes how AI applications connect" in out
         assert not out.startswith(("Search error", "No relevant content"))
@@ -115,7 +130,9 @@ class TestExecuteWithRealStore:
         out = tool.execute(query="architecture", course_name="MCP")
 
         assert f"[{COURSE_TITLE}" in out
-        assert tool.last_sources and tool.last_sources[0]["link"].startswith(COURSE_LINK)
+        assert tool.last_sources and tool.last_sources[0]["link"].startswith(
+            COURSE_LINK
+        )
 
     def test_lesson_filter_restricts_results(self, real_store):
         out = CourseSearchTool(real_store).execute(query="MCP", lesson_number=2)

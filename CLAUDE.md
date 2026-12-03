@@ -32,7 +32,15 @@ uv run pytest                 # offline: the Anthropic client is mocked, no API 
 uv run pytest -m live         # opt-in real-API smoke test (needs ANTHROPIC_API_KEY; billed)
 ```
 
-No linter or formatter is configured.
+Code quality (dev deps: black, isort, flake8; config in `pyproject.toml` and `.flake8`; run from the repo root):
+
+```bash
+./scripts/format.sh           # auto-format in place: isort, then black
+./scripts/lint.sh             # check only (isort --check, black --check, flake8); non-zero on problems
+./scripts/quality.sh          # lint.sh + pytest; pass --fix to run format.sh first
+```
+
+Black (line length 88) is the source of truth for formatting; isort uses the `black` profile. flake8 ignores E501 (black handles line length but doesn't split long strings like the system prompt) and E402 in `app.py` (the `warnings` filter must run before the imports). Run `./scripts/format.sh` before committing Python changes.
 
 ## Architecture
 
