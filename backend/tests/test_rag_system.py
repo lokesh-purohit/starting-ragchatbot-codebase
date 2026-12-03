@@ -1,4 +1,5 @@
 """Tests for how RAGSystem (and the /api/query endpoint) handle content questions."""
+
 from unittest.mock import MagicMock
 
 import anthropic
@@ -8,8 +9,13 @@ from fastapi.testclient import TestClient
 
 import rag_system as rag_module
 from config import config
-
-from tests.conftest import COURSE_LINK, COURSE_TITLE, make_response, text_block, tool_use_block
+from tests.conftest import (
+    COURSE_LINK,
+    COURSE_TITLE,
+    make_response,
+    text_block,
+    tool_use_block,
+)
 
 
 @pytest.fixture
@@ -20,9 +26,15 @@ def rag(monkeypatch, real_store, mock_anthropic):
 
 def _script_content_search(client, answer="MCP lets AI apps connect to tools."):
     client.messages.create.side_effect = [
-        make_response([tool_use_block("search_course_content",
-                                      {"query": "how do AI apps connect to tools", "course_name": "MCP"})],
-                      stop_reason="tool_use"),
+        make_response(
+            [
+                tool_use_block(
+                    "search_course_content",
+                    {"query": "how do AI apps connect to tools", "course_name": "MCP"},
+                )
+            ],
+            stop_reason="tool_use",
+        ),
         make_response([text_block(answer)]),
     ]
 
@@ -53,7 +65,9 @@ class TestRAGQuery:
         sid = rag.session_manager.create_session()
         rag.query("What is MCP?", session_id=sid)
 
-        sent = mock_anthropic.messages.create.call_args_list[0].kwargs["messages"][0]["content"]
+        sent = mock_anthropic.messages.create.call_args_list[0].kwargs["messages"][0][
+            "content"
+        ]
         assert sent == "Answer this question about course materials: What is MCP?"
         history = rag.session_manager.get_conversation_history(sid)
         assert "What is MCP?" in history and "A1" in history
@@ -71,7 +85,9 @@ class TestRAGQuery:
 def _not_found_error():
     req = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
     resp = httpx.Response(404, request=req)
-    return anthropic.NotFoundError("model: claude-sonnet-4-20250514", response=resp, body=None)
+    return anthropic.NotFoundError(
+        "model: claude-sonnet-4-20250514", response=resp, body=None
+    )
 
 
 @pytest.fixture
@@ -84,14 +100,19 @@ def api(real_app):
 class TestQueryEndpoint:
     def test_success_returns_answer_sources_and_session(self, api):
         client, mock_rag = api
-        mock_rag.query.return_value = ("answer", [{"text": "C - Lesson 1", "link": "https://x/1"}])
+        mock_rag.query.return_value = (
+            "answer",
+            [{"text": "C - Lesson 1", "link": "https://x/1"}],
+        )
 
         r = client.post("/api/query", json={"query": "q"})
 
         assert r.status_code == 200
-        assert r.json() == {"answer": "answer",
-                            "sources": [{"text": "C - Lesson 1", "link": "https://x/1"}],
-                            "session_id": "session_1"}
+        assert r.json() == {
+            "answer": "answer",
+            "sources": [{"text": "C - Lesson 1", "link": "https://x/1"}],
+            "session_id": "session_1",
+        }
 
     def test_claude_error_becomes_500_which_ui_shows_as_query_failed(self, api):
         client, mock_rag = api

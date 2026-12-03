@@ -4,6 +4,7 @@ Run against ``build_test_app`` (see conftest.py): same /api routes and response
 models as backend/app.py, but with an injected mock RAGSystem and no static-file
 mount, so nothing touches ChromaDB, the embedding model, ../frontend or the network.
 """
+
 import pytest
 
 from tests.conftest import COURSE_LINK, COURSE_TITLE, INDEX_HTML, build_test_app
@@ -13,27 +14,38 @@ from tests.conftest import COURSE_LINK, COURSE_TITLE, INDEX_HTML, build_test_app
 # POST /api/query
 # --------------------------------------------------------------------------- #
 class TestQueryEndpoint:
-    def test_new_query_creates_session_and_returns_answer_with_sources(self, client, mock_rag_system):
+    def test_new_query_creates_session_and_returns_answer_with_sources(
+        self, client, mock_rag_system
+    ):
         r = client.post("/api/query", json={"query": "What is MCP?"})
 
         assert r.status_code == 200
         assert r.json() == {
             "answer": "MCP lets AI apps connect to tools.",
-            "sources": [{"text": f"{COURSE_TITLE} - Lesson 1", "link": f"{COURSE_LINK}/lesson1"}],
+            "sources": [
+                {"text": f"{COURSE_TITLE} - Lesson 1", "link": f"{COURSE_LINK}/lesson1"}
+            ],
             "session_id": "session_1",
         }
         mock_rag_system.query.assert_called_once_with("What is MCP?", "session_1")
 
     def test_existing_session_id_is_reused(self, client, mock_rag_system):
-        r = client.post("/api/query", json={"query": "follow-up", "session_id": "session_42"})
+        r = client.post(
+            "/api/query", json={"query": "follow-up", "session_id": "session_42"}
+        )
 
         assert r.status_code == 200
         assert r.json()["session_id"] == "session_42"
         mock_rag_system.query.assert_called_once_with("follow-up", "session_42")
-        assert mock_rag_system.session_manager.session_counter == 0  # no new session minted
+        assert (
+            mock_rag_system.session_manager.session_counter == 0
+        )  # no new session minted
 
     def test_each_sessionless_query_gets_a_fresh_session(self, client):
-        ids = [client.post("/api/query", json={"query": "q"}).json()["session_id"] for _ in range(2)]
+        ids = [
+            client.post("/api/query", json={"query": "q"}).json()["session_id"]
+            for _ in range(2)
+        ]
         assert ids == ["session_1", "session_2"]
 
     def test_source_without_link_serializes_link_as_null(self, client, mock_rag_system):
@@ -63,15 +75,23 @@ class TestQueryEndpoint:
 
         assert client.post("/api/query", json={"query": "q"}).status_code == 500
 
-    @pytest.mark.parametrize("body", [{}, {"session_id": "session_1"}, {"query": None}, {"query": 123}])
-    def test_invalid_body_is_422_and_never_reaches_rag(self, client, mock_rag_system, body):
+    @pytest.mark.parametrize(
+        "body", [{}, {"session_id": "session_1"}, {"query": None}, {"query": 123}]
+    )
+    def test_invalid_body_is_422_and_never_reaches_rag(
+        self, client, mock_rag_system, body
+    ):
         r = client.post("/api/query", json=body)
 
         assert r.status_code == 422
         mock_rag_system.query.assert_not_called()
 
     def test_non_json_body_is_422(self, client):
-        r = client.post("/api/query", content="not json", headers={"Content-Type": "application/json"})
+        r = client.post(
+            "/api/query",
+            content="not json",
+            headers={"Content-Type": "application/json"},
+        )
         assert r.status_code == 422
 
     def test_get_is_not_allowed(self, client):
@@ -89,12 +109,20 @@ class TestCoursesEndpoint:
         assert r.json() == {"total_courses": 1, "course_titles": [COURSE_TITLE]}
 
     def test_empty_catalog(self, client, mock_rag_system):
-        mock_rag_system.get_course_analytics.return_value = {"total_courses": 0, "course_titles": []}
+        mock_rag_system.get_course_analytics.return_value = {
+            "total_courses": 0,
+            "course_titles": [],
+        }
 
-        assert client.get("/api/courses").json() == {"total_courses": 0, "course_titles": []}
+        assert client.get("/api/courses").json() == {
+            "total_courses": 0,
+            "course_titles": [],
+        }
 
     def test_analytics_failure_returns_500(self, client, mock_rag_system):
-        mock_rag_system.get_course_analytics.side_effect = RuntimeError("chroma unavailable")
+        mock_rag_system.get_course_analytics.side_effect = RuntimeError(
+            "chroma unavailable"
+        )
 
         r = client.get("/api/courses")
 
@@ -144,10 +172,13 @@ class TestRoot:
         assert client.get("/api/nope").status_code == 404
 
     def test_cors_preflight_allows_any_origin(self, client):
-        r = client.options("/api/query", headers={
-            "Origin": "http://example.com",
-            "Access-Control-Request-Method": "POST",
-        })
+        r = client.options(
+            "/api/query",
+            headers={
+                "Origin": "http://example.com",
+                "Access-Control-Request-Method": "POST",
+            },
+        )
 
         assert r.status_code == 200
         assert r.headers["access-control-allow-origin"] in ("*", "http://example.com")
@@ -157,14 +188,19 @@ class TestRoot:
 # Drift guard: the test app must expose the same API as backend/app.py
 # --------------------------------------------------------------------------- #
 def _api_routes(app):
-    return {(route.path, frozenset(route.methods)) for route in app.routes
-            if getattr(route, "path", "").startswith("/api/")}
+    return {
+        (route.path, frozenset(route.methods))
+        for route in app.routes
+        if getattr(route, "path", "").startswith("/api/")
+    }
 
 
 def _strip_descriptions(node):
     """Drop OpenAPI `description`s (docstrings) so only structure is compared."""
     if isinstance(node, dict):
-        return {k: _strip_descriptions(v) for k, v in node.items() if k != "description"}
+        return {
+            k: _strip_descriptions(v) for k, v in node.items() if k != "description"
+        }
     if isinstance(node, list):
         return [_strip_descriptions(v) for v in node]
     return node
@@ -186,7 +222,9 @@ def test_test_app_api_matches_real_app(real_app, mock_rag_system):
     # Same request/response models (names, fields, types, required-ness).
     assert _schemas(test_app) == _schemas(app)
     for path, method in [("/api/query", "post"), ("/api/courses", "get")]:
-        assert _response_schema(test_app, path, method) == _response_schema(app, path, method)
+        assert _response_schema(test_app, path, method) == _response_schema(
+            app, path, method
+        )
 
 
 def test_real_app_serves_frontend_at_root(real_app):

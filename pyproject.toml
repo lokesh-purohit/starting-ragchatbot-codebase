@@ -16,6 +16,9 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "black>=26.10.1",
+    "flake8>=7.5.0",
+    "isort>=9.0.2",
     "pytest>=9.2.0",
 ]
 
@@ -33,3 +36,20 @@ addopts = "-m 'not live' -ra --strict-markers --strict-config"
 filterwarnings = [
     "ignore:resource_tracker. There appear to be.*:UserWarning",
 ]
+
+[tool.black]
+line-length = 88
+target-version = ["py313"]
+extend-exclude = '''
+/(
+    \.trees
+  | \.claude
+  | backend/chroma_db
+)/
+'''
+
+[tool.isort]
+profile = "black"
+line_length = 88
+src_paths = ["backend"]
+skip_glob = [".trees/*", ".claude/*", "backend/chroma_db/*"]

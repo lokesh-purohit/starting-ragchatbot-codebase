@@ -34,7 +34,15 @@ uv run pytest -m live         # opt-in real-API smoke test (needs ANTHROPIC_API_
 
 API endpoint tests (`backend/tests/test_api_endpoints.py`) run against `build_test_app()` in `conftest.py`, which mirrors `app.py`'s `/api/*` routes and Pydantic models around an injected mock `RAGSystem`, and has no static mount or ChromaDB. If you change an endpoint or response model in `app.py`, update `build_test_app` as well. The `test_test_app_api_matches_real_app` guard fails when the two drift apart.
 
-No linter or formatter is configured.
+Code quality (dev deps: black, isort, flake8; config in `pyproject.toml` and `.flake8`; run from the repo root):
+
+```bash
+./scripts/format.sh           # auto-format in place: isort, then black
+./scripts/lint.sh             # check only (isort --check, black --check, flake8); non-zero on problems
+./scripts/quality.sh          # lint.sh + pytest; pass --fix to run format.sh first
+```
+
+Black (line length 88) is the source of truth for formatting; isort uses the `black` profile. flake8 ignores E501 (black handles line length but doesn't split long strings like the system prompt) and E402 in `app.py` (the `warnings` filter must run before the imports). Run `./scripts/format.sh` before committing Python changes.
 
 ## Architecture
 

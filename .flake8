@@ -1,0 +1,8 @@
+[flake8]
+max-line-length = 88
+# E203/E701/E704/W503 conflict with black; E501 is left to black (it does not split long strings)
+extend-ignore = E203, E501, E701, E704, W503
+exclude = .git, .venv, __pycache__, .trees, .claude, backend/chroma_db
+per-file-ignores =
+    # warnings filter must be installed before the imports it silences
+    backend/app.py: E402

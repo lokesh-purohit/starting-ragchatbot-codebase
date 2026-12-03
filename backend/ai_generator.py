@@ -1,5 +1,7 @@
+from typing import Any, Dict, List, Optional, Tuple
+
 import anthropic
-from typing import List, Optional, Dict, Any, Tuple
+
 
 class AIGenerator:
     """Handles interactions with Anthropic's Claude API for generating responses"""
@@ -59,10 +61,13 @@ Provide only the direct answer to what was asked.
         """Join the text blocks of a response, skipping thinking/tool_use blocks."""
         return "".join(block.text for block in response.content if block.type == "text")
 
-    def generate_response(self, query: str,
-                         conversation_history: Optional[str] = None,
-                         tools: Optional[List] = None,
-                         tool_manager=None) -> str:
+    def generate_response(
+        self,
+        query: str,
+        conversation_history: Optional[str] = None,
+        tools: Optional[List] = None,
+        tool_manager=None,
+    ) -> str:
         """
         Generate AI response with optional tool usage and conversation context.
 
@@ -114,7 +119,9 @@ Provide only the direct answer to what was asked.
         # Round limit reached or a tool failed: tools stay declared (the history holds
         # tool_use blocks) but tool_choice "none" makes Claude answer in text.
         final_params = {**params, "tool_choice": {"type": "none"}}
-        final_response = self.client.messages.create(**final_params, messages=list(messages))
+        final_response = self.client.messages.create(
+            **final_params, messages=list(messages)
+        )
         return self._extract_text(final_response)
 
     @staticmethod
@@ -132,9 +139,13 @@ Provide only the direct answer to what was asked.
             if block.type != "tool_use":
                 continue
             try:
-                result = {"content": tool_manager.execute_tool(block.name, **block.input)}
+                result = {
+                    "content": tool_manager.execute_tool(block.name, **block.input)
+                }
             except Exception as e:
                 failed = True
                 result = {"content": f"Tool error: {e}", "is_error": True}
-            tool_results.append({"type": "tool_result", "tool_use_id": block.id, **result})
+            tool_results.append(
+                {"type": "tool_result", "tool_use_id": block.id, **result}
+            )
         return tool_results, failed

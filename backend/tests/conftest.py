@@ -4,6 +4,7 @@ All Anthropic calls are mocked: the suite never touches the network or bills an
 API key. Tests marked ``live`` are the only exception and are deselected by
 default (see ``[tool.pytest.ini_options]`` in pyproject.toml).
 """
+
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -37,8 +38,14 @@ def sample_course():
         course_link=COURSE_LINK,
         instructor="Elie Schoppik",
         lessons=[
-            Lesson(lesson_number=1, title="Why MCP", lesson_link=f"{COURSE_LINK}/lesson1"),
-            Lesson(lesson_number=2, title="MCP Architecture", lesson_link=f"{COURSE_LINK}/lesson2"),
+            Lesson(
+                lesson_number=1, title="Why MCP", lesson_link=f"{COURSE_LINK}/lesson1"
+            ),
+            Lesson(
+                lesson_number=2,
+                title="MCP Architecture",
+                lesson_link=f"{COURSE_LINK}/lesson2",
+            ),
         ],
     )
 
@@ -48,11 +55,15 @@ def sample_chunks():
     return [
         CourseChunk(
             content="Lesson 1 content: MCP standardizes how AI applications connect to tools and data sources.",
-            course_title=COURSE_TITLE, lesson_number=1, chunk_index=0,
+            course_title=COURSE_TITLE,
+            lesson_number=1,
+            chunk_index=0,
         ),
         CourseChunk(
             content="Lesson 2 content: The MCP architecture has hosts, clients and servers communicating over JSON-RPC.",
-            course_title=COURSE_TITLE, lesson_number=2, chunk_index=1,
+            course_title=COURSE_TITLE,
+            lesson_number=2,
+            chunk_index=1,
         ),
     ]
 
@@ -60,7 +71,9 @@ def sample_chunks():
 @pytest.fixture
 def real_store(tmp_path, sample_course, sample_chunks):
     """A real ChromaDB-backed VectorStore in a temp dir, loaded with one course."""
-    store = VectorStore(str(tmp_path / "chroma"), config.EMBEDDING_MODEL, config.MAX_RESULTS)
+    store = VectorStore(
+        str(tmp_path / "chroma"), config.EMBEDDING_MODEL, config.MAX_RESULTS
+    )
     store.add_course_metadata(sample_course)
     store.add_course_content(sample_chunks)
     return store
@@ -78,7 +91,10 @@ def search_results(docs_and_lessons):
     """Build SearchResults from [(doc, lesson_number), ...]."""
     return SearchResults(
         documents=[d for d, _ in docs_and_lessons],
-        metadata=[{"course_title": COURSE_TITLE, "lesson_number": n} for _, n in docs_and_lessons],
+        metadata=[
+            {"course_title": COURSE_TITLE, "lesson_number": n}
+            for _, n in docs_and_lessons
+        ],
         distances=[0.1] * len(docs_and_lessons),
     )
 
@@ -113,7 +129,9 @@ def mock_anthropic(monkeypatch):
     import ai_generator
 
     client = MagicMock()
-    monkeypatch.setattr(ai_generator.anthropic, "Anthropic", MagicMock(return_value=client))
+    monkeypatch.setattr(
+        ai_generator.anthropic, "Anthropic", MagicMock(return_value=client)
+    )
     return client
 
 
@@ -155,13 +173,21 @@ def build_test_app(rag_system):
         course_titles: List[str]
 
     app = FastAPI(title="Course Materials RAG System (test)")
-    app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True,
-                       allow_methods=["*"], allow_headers=["*"], expose_headers=["*"])
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+        expose_headers=["*"],
+    )
 
     @app.post("/api/query", response_model=QueryResponse)
     async def query_documents(request: QueryRequest):
         try:
-            session_id = request.session_id or rag_system.session_manager.create_session()
+            session_id = (
+                request.session_id or rag_system.session_manager.create_session()
+            )
             answer, sources = rag_system.query(request.query, session_id)
             return QueryResponse(answer=answer, sources=sources, session_id=session_id)
         except Exception as e:
@@ -171,8 +197,10 @@ def build_test_app(rag_system):
     async def get_course_stats():
         try:
             analytics = rag_system.get_course_analytics()
-            return CourseStats(total_courses=analytics["total_courses"],
-                               course_titles=analytics["course_titles"])
+            return CourseStats(
+                total_courses=analytics["total_courses"],
+                course_titles=analytics["course_titles"],
+            )
         except Exception as e:
             raise HTTPException(status_code=500, detail=str(e))
 
@@ -202,7 +230,10 @@ def mock_rag_system():
         "MCP lets AI apps connect to tools.",
         [{"text": f"{COURSE_TITLE} - Lesson 1", "link": f"{COURSE_LINK}/lesson1"}],
     )
-    rag.get_course_analytics.return_value = {"total_courses": 1, "course_titles": [COURSE_TITLE]}
+    rag.get_course_analytics.return_value = {
+        "total_courses": 1,
+        "course_titles": [COURSE_TITLE],
+    }
     return rag
 
 
@@ -227,7 +258,9 @@ def real_app(monkeypatch):
 
     import rag_system as rag_module
 
-    monkeypatch.chdir(Path(__file__).resolve().parents[1])  # app.py uses ../frontend, ../docs
+    monkeypatch.chdir(
+        Path(__file__).resolve().parents[1]
+    )  # app.py uses ../frontend, ../docs
     mock_rag = MagicMock()
     mock_rag.session_manager.create_session.return_value = "session_1"
     monkeypatch.setattr(rag_module, "RAGSystem", MagicMock(return_value=mock_rag))
